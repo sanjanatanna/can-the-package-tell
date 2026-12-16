@@ -1,0 +1,117 @@
+[
+ {
+  "file": "fig01.png",
+  "section": "6.2 Figure 1: UPF rate for each claim",
+  "cell": 38
+ },
+ {
+  "file": "fig02.png",
+  "section": "6.3 Figure 2: UPF share by nutrient level",
+  "cell": 41
+ },
+ {
+  "file": "fig03.png",
+  "section": "6.4 Class balance",
+  "cell": 44
+ },
+ {
+  "file": "fig04.png",
+  "section": "6.5 Correlation heatmap of the nutrients",
+  "cell": 47
+ },
+ {
+  "file": "fig05.png",
+  "section": "10.3 Which coefficients matter, and which does Lasso drop?",
+  "cell": 87
+ },
+ {
+  "file": "fig06.png",
+  "section": "10.8 Results so far",
+  "cell": 106
+ },
+ {
+  "file": "fig07.png",
+  "section": "11.1 A small decision tree",
+  "cell": 110
+ },
+ {
+  "file": "fig08.png",
+  "section": "11.2 The full tree and its feature importances",
+  "cell": 113
+ },
+ {
+  "file": "fig09.png",
+  "section": "11.3 Pruning the tree",
+  "cell": 116
+ },
+ {
+  "file": "fig10.png",
+  "section": "11.3 Pruning the tree",
+  "cell": 121
+ },
+ {
+  "file": "fig11.png",
+  "section": "11.5.6 Feature importances",
+  "cell": 139
+ },
+ {
+  "file": "fig12.png",
+  "section": "11.9 Bayesian search for boosting",
+  "cell": 165
+ },
+ {
+  "file": "fig13.png",
+  "section": "11.11 Comparison of all models",
+  "cell": 169
+ },
+ {
+  "file": "fig14.png",
+  "section": "11.11 Comparison of all models",
+  "cell": 172
+ },
+ {
+  "file": "fig15.png",
+  "section": "12.2 Feature sets and the category leakage test",
+  "cell": 182
+ },
+ {
+  "file": "fig16.png",
+  "section": "12.3.1 Choosing the cutoff for the random forest",
+  "cell": 187
+ },
+ {
+  "file": "fig17.png",
+  "section": "12.4 Random split vs. brand split",
+  "cell": 190
+ },
+ {
+  "file": "fig18.png",
+  "section": "12.5 Final evaluation on the test set",
+  "cell": 193
+ },
+ {
+  "file": "fig19.png",
+  "section": "12.5 Final evaluation on the test set",
+  "cell": 193
+ },
+ {
+  "file": "fig20.png",
+  "section": "12.6.1 Permutation importance",
+  "cell": 196
+ },
+ {
+  "file": "fig21.png",
+  "section": "12.6.2 Partial dependence: does the model learn the rise-then-fall pattern?",
+  "cell": 198
+ },
+ {
+  "file": "fig22.png",
+  "section": "12.7 Error analysis: which product categories are misclassified?",
+  "cell": 201
+ },
+ {
+  "file": "fig23.png",
+  "section": "12.8 Application: scoring the U.S. products with no NOVA group",
+  "cell": 205
+ }
+]

@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Can the Package Tell? Predicting ultra-processed foods from the label</title>
+<meta name="description" content="BA810 Team B1-07: predicting whether a U.S. grocery product is ultra-processed (NOVA 4) from its Nutrition Facts and front-of-package claims. Random forest, test ROC AUC 0.922.">
+<link rel="stylesheet" href="assets/site.css">
+<script>document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
+</head>
+<body>
+
+<header class="topbar"><div class="in">
+  <a class="brand" href="#top">Can the Package <span>Tell?</span></a>
+  <nav class="nav" id="nav">
+    <a href="#question">Question</a><a href="#data">Data</a><a href="#pipeline">Pipeline</a>
+    <a href="#models">Models</a><a href="#try">Try it</a><a href="#cutoff">Cutoff</a>
+    <a href="#results">Results</a><a href="#figures">Figures</a><a href="#files">Files</a>
+  </nav>
+  <button class="iconbtn" id="theme" title="Toggle dark mode">◐</button>
+  <div class="progress" id="progress"></div>
+</div></header>
+
+<section class="hero" id="top">
+  <div class="kicker">BA810 Supervised Machine Learning · Fall 2026 · Team B1-07</div>
+  <h1>Can the package tell if a food is <em>ultra-processed</em>?</h1>
+  <p class="lead">We predicted whether a U.S. grocery product is ultra-processed (NOVA group 4) using <b>only what a shopper can see on the package</b>: the 8 nutrients on the Nutrition Facts panel and the front-of-package claims. We did not use the ingredient list.</p>
+  <p class="team">Filip Handjiski · Sanjana Tanna · Alice Yen · Muhammad Rafi</p>
+  <div class="grid g4">
+    <div class="card stat"><div class="v" data-count="372669">0</div><div class="l">U.S. products from Open Food Facts</div></div>
+    <div class="card stat"><div class="v" data-count="0.922" data-dec="3">0</div><div class="l">Test ROC AUC, random forest (95% CI 0.920–0.924)</div></div>
+    <div class="card stat"><div class="v" data-count="98.3" data-dec="1" data-suffix="%">0</div><div class="l">of ultra-processed products caught on unseen data</div></div>
+    <div class="card stat"><div class="v" data-count="39" data-prefix="−" data-suffix="%">0</div><div class="l">average error cost vs. flagging everything</div></div>
+  </div>
+  <div class="cta">
+    <a class="btn primary" href="#try">▶ Try the model</a>
+    <a class="btn" href="notebook.html">📓 Read the full notebook</a>
+    <a class="btn" href="https://github.com/sanjanatanna/can-the-package-tell">⌥ View on GitHub</a>
+  </div>
+  <p class="small muted" style="margin-top:18px">Tip: press <b>H</b> or use the 🖍 button (bottom right) to highlight anything on this page. Your highlights are saved in your browser.</p>
+</section>
+
+<section id="question">
+  <div class="kicker">1 · The question</div>
+  <h2>Processing is hidden in the ingredient list</h2>
+  <div class="grid g3">
+    <div class="card"><h3>NOVA needs ingredients</h3><p>NOVA sorts foods into 4 groups by how much industrial processing they go through. Group 4 is <b>ultra-processed (UPF)</b>. A product can only get a NOVA group if its full ingredient list is known, and <b>60% of U.S. products in Open Food Facts (~604,000)</b> have none.</p></div>
+    <div class="card"><h3>Every package has a label</h3><p>Every package shows Nutrition Facts, and many carry claims like "Organic". So our task is <b>binary classification</b>: <code>is_upf</code> = 1 for NOVA 4, 0 for groups 1–3. We use 8 nutrients per 100 g and 10 claim features, 18 in total.</p></div>
+    <div class="card"><h3>Claims can mislead</h3><p>In our data, <b>38%</b> of "Organic" products are ultra-processed, but <b>82%</b> of products claiming "No artificial flavors" are. A healthy-sounding claim does not mean less processing.</p></div>
+  </div>
+</section>
+
+<section id="data">
+  <div class="kicker">2 · The data</div>
+  <h2>What the label already reveals</h2>
+  <p class="lead">372,669 products remained after cleaning (from 998,439 U.S. products, 394,744 with a NOVA group). 70.1% are ultra-processed, so always guessing "UPF" is already 70.1% accurate. A model has to beat that.</p>
+  <div class="grid g2">
+    <div class="card">
+      <h3>UPF share by claim</h3>
+      <div class="controls"><div class="seg" id="claimSort"><button class="on" data-k="mean">Sort by UPF share</button><button data-k="count">Sort by # products</button></div></div>
+      <div class="bars" id="claimBars"></div>
+      <div class="axisnote">Dashed line = all products (70.1% UPF). Hover a bar for the product count. The 15 most common claims (notebook Figure 1).</div>
+    </div>
+    <div class="card">
+      <h3>Typical UPF vs. other product (medians per 100 g)</h3>
+      <div class="legend"><span><i style="background:var(--series-1)"></i>Not UPF (NOVA 1–3)</span><span><i style="background:var(--series-2)"></i>UPF (NOVA 4)</span></div>
+      <div class="nm" id="nutri"></div>
+      <div class="axisnote">Each nutrient has its own scale. UPF products have about 3× the sugar, 4× the sodium and 2× the carbohydrates.</div>
+    </div>
+  </div>
+</section>
+
+<section id="pipeline">
+  <div class="kicker">3 · How we built it</div>
+  <h2>From a 1.4 GB export to a cost-tuned model</h2>
+  <p class="lead">Click a step to see what we did and why.</p>
+  <div class="steps" id="steps"></div>
+  <div class="card stepdetail" id="stepDetail"></div>
+</section>
+
+<section id="models">
+  <div class="kicker">4 · Model comparison</div>
+  <h2>Non-linear models win clearly</h2>
+  <p class="lead">5-fold cross-validated scores on the training set (298,135 products). The <b>brand split</b> keeps every brand inside one fold, which checks that a model is not just memorizing brands.</p>
+  <div class="card">
+    <div class="controls">
+      <div class="seg" id="metric"><button class="on" data-k="auc">ROC AUC</button><button data-k="bal">Balanced accuracy</button></div>
+      <label class="chk"><input type="checkbox" id="showBrand" checked> Show brand-split score</label>
+    </div>
+    <div class="legend" id="modelLegend"></div>
+    <div class="bars" id="modelBars"></div>
+    <div class="axisnote">Bars start at 0.5 (random guessing). "sample" = tuned and scored on a 20k or 50k subsample because the method is slow. Source: notebook §10–11.</div>
+  </div>
+  <div class="grid g3" style="margin-top:18px">
+    <div class="card"><h3>Log transform: biggest single gain</h3><p>Taking <code>log(1+x)</code> of the skewed nutrients lifted logistic regression from <b>0.707 → 0.771</b> ROC AUC.</p></div>
+    <div class="card"><h3>Pruning matters</h3><p>The full tree grew <b>57 levels / 78,600 nodes</b> and scored about 0.80 on validation. Cost-complexity pruning (α ≈ 1.1e-5) cut it to 9,400 nodes and lifted it to <b>0.860</b>.</p></div>
+    <div class="card"><h3>Halving search saves time</h3><p>Grid, random and halving search all found forests at ≈0.890 (50k sample). Halving took <b>~3.5 min</b>, against 7 min for grid search.</p></div>
+  </div>
+</section>
+
+<section id="try">
+  <div class="kicker">5 · Try it yourself</div>
+  <h2>Score a product from its label</h2>
+  <p class="lead">Move the sliders or pick a preset. This runs a <b>smaller random forest</b> (40 trees, depth 12) trained on the same 18 features, right in your browser. Its test ROC AUC is <b id="webAuc">…</b>; the full model scores 0.922. Empty fields are treated as missing and filled with the training median.</p>
+  <div class="card">
+    <div class="presets" id="presets"></div>
+    <div class="pred">
+      <div>
+        <div class="inputs" id="inputs"></div>
+        <div class="claims" id="claimChips"></div>
+      </div>
+      <div class="result">
+        <svg class="gauge" viewBox="0 0 200 120" aria-label="Probability gauge">
+          <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="var(--surface-2)" stroke-width="16" stroke-linecap="round"/>
+          <path id="gArc" d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="var(--series-2)" stroke-width="16" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>
+          <line id="gCut" x1="0" y1="0" x2="0" y2="0" stroke="var(--text-primary)" stroke-width="2"/>
+          <text x="100" y="92" text-anchor="middle" font-size="30" font-weight="700" fill="var(--text-primary)" id="gTxt">–</text>
+          <text x="100" y="114" text-anchor="middle" font-size="10" fill="var(--text-secondary)">chance it is ultra-processed</text>
+        </svg>
+        <div class="verdict" id="verdict">–</div>
+        <p class="small muted" id="vnote" style="max-width:300px"></p>
+        <label class="small muted" style="width:100%;max-width:300px">Flag as UPF when chance ≥ <b id="cutLbl">34%</b>
+          <input type="range" min="5" max="95" value="34" id="cutIn" class="big"></label>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="cutoff">
+  <div class="kicker">6 · Unequal costs</div>
+  <h2>Missing a UPF product costs 3× a false alarm</h2>
+  <p class="lead">For a shopper, calling an ultra-processed food "fine" is worse than a false alarm. With a 3:1 cost matrix, the best cutoff is below 0.5. Drag the slider to see the trade-off on 74,534 held-out products (in-browser model).</p>
+  <div class="grid g2">
+    <div class="card">
+      <label class="small muted">Cutoff: <b id="cLbl">0.34</b></label>
+      <input type="range" min="0" max="90" value="29" id="cIn" class="big">
+      <div class="kv">
+        <div><b id="kRec">–</b><span>UPF caught (recall)</span></div>
+        <div><b id="kFpr">–</b><span>non-UPF flagged</span></div>
+        <div><b id="kCost">–</b><span>avg. cost / product</span></div>
+      </div>
+      <div class="axisnote" id="cBest"></div>
+    </div>
+    <div class="card">
+      <div class="cm" id="cm"></div>
+      <div class="axisnote">Cost = 3 × missed UPF + 1 × false alarm, divided by the number of products. Always predicting UPF costs 0.299.</div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:18px">
+    <h3>What we learned about imbalance</h3>
+    <p>The usual fix, <code>class_weight='balanced'</code>, <b>raised</b> the cost (0.415), because it pushes the model away from predicting UPF, the opposite of what these costs ask for. Cost weights {0:1, 1:3} (0.201) and threshold tuning (0.204) both worked. For the final forest we chose a cutoff of <b>0.34</b> from cross-validated predictions, not the theoretical 0.25, because the forest's probabilities are not calibrated.</p>
+  </div>
+</section>
+
+<section id="results">
+  <div class="kicker">7 · Final test (used once)</div>
+  <h2>98% of unseen ultra-processed foods caught</h2>
+  <div class="grid g2">
+    <div class="card">
+      <h3>Random forest on 74,534 unseen products, cutoff 0.34</h3>
+      <div class="cm">
+        <div></div><div class="h">Model says: not UPF</div><div class="h">Model says: UPF</div>
+        <div class="rh">Actually not UPF</div><div class="c good"><b>11,476</b>correctly cleared</div><div class="c bad"><b>10,802</b>false alarms</div>
+        <div class="rh">Actually UPF</div><div class="c bad"><b>901</b>missed</div><div class="c good"><b>51,355</b>caught</div>
+      </div>
+      <p class="small muted" style="margin-top:12px">Test ROC AUC 0.922 (cross-validated 0.918) · average precision 0.961 · at cutoff 0.5: precision 0.870, recall 0.948, balanced accuracy 0.807.</p>
+    </div>
+    <div class="card">
+      <h3>Key takeaways</h3>
+      <details open><summary>The package says a lot about processing</summary><div>Nutrition Facts plus claims alone give a ROC AUC above 0.9 (cross-validated 0.918, test 0.922).</div></details>
+      <details><summary>Sodium and sugar matter most</summary><div>Sodium and sugar lead in the impurity importances, and carbohydrates join them in the permutation importances. Claims add little (+0.014 for logistic regression, +0.003 for boosting), though "Organic" stands out.</div></details>
+      <details><summary>The pattern is not a straight line</summary><div>For fat and protein, the UPF share rises and then falls. Oils, nuts and plain meat are very fatty or high in protein but not ultra-processed. Partial-dependence plots confirm that the forest learned this.</div></details>
+      <details><summary>It's not memorizing brands</summary><div>On a brand split the random forest only drops from 0.918 to 0.910.</div></details>
+      <details><summary>Where it struggles</summary><div>Mixed aisles such as salted snacks, groceries and plant-based drinks: about 30% of these are misclassified, against 16% overall.</div></details>
+      <details><summary>Application</summary><div>About 491,000 unlabelled U.S. products can be scored. 86% are flagged as likely UPF. These are estimates, because those products differ from the labelled ones (e.g. 84% have an unknown category).</div></details>
+    </div>
+  </div>
+</section>
+
+<section id="figures">
+  <div class="kicker">8 · Every figure from the notebook</div>
+  <h2>Figure gallery</h2>
+  <div class="controls"><div class="seg" id="figFilter"><button class="on" data-k="all">All</button><button data-k="6">Data</button><button data-k="10">Linear & k-NN</button><button data-k="11">Trees & tuning</button><button data-k="12">Final evaluation</button></div></div>
+  <div class="gallery" id="gallery"></div>
+</section>
+
+<section id="files">
+  <div class="kicker">9 · Project files</div>
+  <h2>Everything in the repo</h2>
+  <div class="grid g3">
+    <a class="card" style="text-decoration:none;color:inherit" href="notebook.html"><h3>📓 Final notebook (web)</h3><p class="muted small">All code, outputs and write-up. Has a code show/hide toggle and the highlighter.</p></a>
+    <a class="card" style="text-decoration:none;color:inherit" href="https://github.com/sanjanatanna/can-the-package-tell/blob/main/notebooks/B1-07-Final_Notebook.ipynb"><h3>🧪 Notebook (.ipynb)</h3><p class="muted small">Run it in Jupyter or Colab.</p></a>
+    <a class="card" style="text-decoration:none;color:inherit" href="https://github.com/sanjanatanna/can-the-package-tell/blob/main/reports/B1-07-Final_Notebook.pdf"><h3>📄 Notebook (PDF)</h3><p class="muted small">The submitted PDF version.</p></a>
+    <a class="card" style="text-decoration:none;color:inherit" href="https://github.com/sanjanatanna/can-the-package-tell/raw/main/reports/B1_07_Presentation.pptx"><h3>📊 Presentation (.pptx)</h3><p class="muted small">14-slide final presentation.</p></a>
+    <a class="card" style="text-decoration:none;color:inherit" href="https://github.com/sanjanatanna/can-the-package-tell/raw/main/reports/Project_Proposal.docx"><h3>📝 Project proposal (.docx)</h3><p class="muted small">The original proposal.</p></a>
+    <a class="card" style="text-decoration:none;color:inherit" href="https://github.com/sanjanatanna/can-the-package-tell/raw/main/data/Cleaned_Dataset_New.csv.gz"><h3>🗂 Cleaned dataset (.csv.gz)</h3><p class="muted small">372,669 rows × 18 columns, 16 MB (gzip). Open Food Facts, ODbL.</p></a>
+  </div>
+  <h3 style="margin-top:30px">Who did what</h3>
+  <table class="t">
+    <tr><th>Section</th><th>Content</th><th>Led by</th><th>Reviewed by</th></tr>
+    <tr><td>3–6</td><td>Data loading, cleaning, descriptive analysis</td><td>Filip Handjiski</td><td>Sanjana Tanna</td></tr>
+    <tr><td>7–10</td><td>Features, splits, shared pipeline, baseline/linear models, k-NN, Naive Bayes</td><td>Muhammad Rafi</td><td>Filip Handjiski</td></tr>
+    <tr><td>11</td><td>Decision tree, random forest, boosting, SVM, neural network, tuning</td><td>Alice Yen</td><td>Muhammad Rafi</td></tr>
+    <tr><td>12</td><td>Experiments, costs, final test evaluation, interpretation, application</td><td>Sanjana Tanna</td><td>Alice Yen</td></tr>
+  </table>
+</section>
+
+<footer>
+  Data: <a href="https://world.openfoodfacts.org/">Open Food Facts</a> (Open Database License), downloaded November 4, 2026. NOVA: Monteiro et al. (2016).
+  Built with scikit-learn. The in-browser model is a smaller copy for demonstration; all reported numbers come from the notebook.
+</footer>
+
+<div class="tip" id="tip"></div>
+<div class="lightbox" id="lb"><button class="nav2" style="left:10px" id="lbPrev">‹</button><img id="lbImg" alt=""><p id="lbCap"></p><button class="nav2" style="right:10px" id="lbNext">›</button></div>
+
+<script src="assets/highlighter.js"></script>
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const fmt = (x, d = 3) => Number(x).toFixed(d);
+const pct = (x, d = 1) => (100 * x).toFixed(d) + '%';
+
+/* theme */
+$('#theme').onclick = () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; localStorage.setItem('theme', t); };
+
+/* progress + active nav */
+const secs = $$('section[id]');
+addEventListener('scroll', () => {
+  const h = document.documentElement; $('#progress').style.width = (100 * h.scrollTop / (h.scrollHeight - h.clientHeight)) + '%';
+  let cur = ''; secs.forEach(s => { if (s.getBoundingClientRect().top < 120) cur = s.id; });
+  $$('#nav a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + cur));
+}, { passive: true });
+
+/* count-up */
+const io = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return; io.unobserve(e.target);
+  const el = e.target, to = +el.dataset.count, d = +(el.dataset.dec || 0), t0 = performance.now();
+  const step = t => { const k = Math.min(1, (t - t0) / 1200), v = to * (1 - Math.pow(1 - k, 3));
+    el.textContent = (el.dataset.prefix || '') + (d ? v.toFixed(d) : Math.round(v).toLocaleString()) + (el.dataset.suffix || '');
+    if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}));
+$$('[data-count]').forEach(el => io.observe(el));
+
+/* tooltip */
+const tip = $('#tip');
+function bindTip(el, html) {
+  el.addEventListener('mousemove', e => { tip.innerHTML = html(); tip.classList.add('show');
+    tip.style.left = Math.min(e.clientX + 14, innerWidth - 270) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; });
+  el.addEventListener('mouseleave', () => tip.classList.remove('show'));
+}
+
+/* claims chart */
+const CLAIMS = [['Organic',21100,.381],['No gluten',19761,.679],['No GMOs',18821,.442],['Non GMO project',17879,.435],['Vegetarian',7918,.637],['Vegan',7514,.629],['Kosher',7501,.586],['USDA Organic',6624,.401],['No artificial flavors',4881,.820],['Orthodox Union Kosher',4346,.568],['No preservatives',3324,.569],['No added sugar',1461,.584],['Certified gluten-free',1334,.633],['No lactose',1281,.711],['Fair trade',966,.625]];
+function drawClaims(k) {
+  const rows = [...CLAIMS].sort((a, b) => k === 'mean' ? b[2] - a[2] : b[1] - a[1]);
+  $('#claimBars').innerHTML = rows.map(r => `<div class="bar-row" data-n="${r[0]}"><div class="name">${r[0]}</div>
+    <div class="track"><div class="fill" style="width:0" data-w="${r[2] * 100}"></div><div class="refline" style="left:70.1%"></div></div><div class="val">${pct(r[2], 0)}</div></div>`).join('');
+  requestAnimationFrame(() => $$('#claimBars .fill').forEach(f => f.style.width = f.dataset.w + '%'));
+  $$('#claimBars .bar-row').forEach((el, i) => bindTip(el, () => { const r = rows[i]; return `<b>${r[0]}</b><br>${r[1].toLocaleString()} products<br>${pct(r[2])} ultra-processed<br>${r[2] > .701 ? 'above' : 'below'} the 70.1% average`; }));
+}
+$('#claimSort').onclick = e => { const b = e.target.closest('button'); if (!b) return; $$('#claimSort button').forEach(x => x.classList.toggle('on', x === b)); drawClaims(b.dataset.k); };
+drawClaims('mean');
+
+/* nutrient medians */
+const NUT = [['Energy','kcal',224,282],['Fat','g',2.1,6.8],['Saturated fat','g',0,2.5],['Carbohydrates','g',12.7,30.3],['Sugars','g',3.3,9.4],['Fiber','g',2.0,1.2],['Protein','g',4.0,4.6],['Sodium','mg',61,256]];
+$('#nutri').innerHTML = NUT.map(n => { const m = Math.max(n[2], n[3]) || 1;
+  return `<div class="n">${n[0]}</div><div class="pair">
+   <div class="pb"><div style="width:${70 * n[2] / m}%"></div>${n[2]} ${n[1]}</div>
+   <div class="pb"><div class="alt" style="width:${70 * n[3] / m}%"></div>${n[3]} ${n[1]}</div></div>`; }).join('');
+
+/* pipeline */
+const STEPS = [
+ ['Load', '1.4 GB → 998k U.S. rows', `Read the tab-separated Open Food Facts export in <b>chunks of 200,000 rows</b>, keeping 17 columns and only U.S. products (998,439). <code>quoting=csv.QUOTE_NONE</code> and <code>on_bad_lines='skip'</code> handle broken lines. 394,744 have a NOVA group.`],
+ ['Clean', '372,669 products', `Impossible values become <b>missing</b> instead of being dropped: nutrients &lt;0 or &gt;100 g, energy &gt;900 kcal, sugars &gt; carbs, saturated fat &gt; fat, sodium &gt;40 g. Sodium converted to mg. Products with all 8 nutrients missing are dropped.`],
+ ['Features', '8 nutrients + 10 claims', `9 claim groups found by text matching (e.g. "Organic|USDA Organic") + <code>has_any_label</code>. The category and the missing-value flags were built but left <b>out of the main model</b>: the category may leak how NOVA is assigned, and the flags reflect how the data was entered.`],
+ ['Split', '80/20 · 5-fold · brand', `Stratified 20% test set, untouched until the end. Stratified 5-fold CV on the other 80%. A <b>GroupKFold brand split</b> checks for brand memorization.`],
+ ['Pipeline', 'impute → log → scale', `One shared <code>ColumnTransformer</code>: median imputation, <code>log(1+x)</code>, standardization, all <b>inside</b> each CV fold to avoid leakage. One shared <code>evaluate()</code> reports ROC AUC, balanced accuracy, precision, recall and F1.`],
+ ['Model', '11 model types', `Baseline, logistic regression (Ridge/Lasso), k-NN, Naive Bayes, pruned decision tree, random forest, gradient boosting, SVM (linear/RBF), neural network and soft voting. Tuned with grid, random, halving and Bayesian search.`],
+ ['Costs', 'cutoff 0.34', `3:1 cost matrix (missed UPF = 3, false alarm = 1). Compared class weights with threshold tuning; chose the forest's cutoff from cross-validated predictions.`],
+ ['Test', 'AUC 0.922', `Random forest refit on all 298,135 training products, scored <b>once</b> on the test set. Bootstrap 95% CI 0.920–0.924. Permutation importance, partial dependence and error analysis follow.`]];
+$('#steps').innerHTML = STEPS.map((s, i) => `<button class="step${i ? '' : ' on'}" data-i="${i}"><b>${s[0]}</b><span>${s[1]}</span></button>`).join('');
+const showStep = i => { $$('.step').forEach((b, j) => b.classList.toggle('on', i === j)); $('#stepDetail').innerHTML = `<h3>${STEPS[i][0]}: ${STEPS[i][1]}</h3><p>${STEPS[i][2]}</p>`; };
+$('#steps').onclick = e => { const b = e.target.closest('.step'); if (b) showStep(+b.dataset.i); };
+showStep(0);
+
+/* model leaderboard */
+const MODELS = [ // name, auc, brand auc, balanced acc, family, sample
+ ['Random forest (final)', .9178, .9100, .803, 'Tree ensemble', ''],
+ ['Gradient boosting', .9004, .8956, .788, 'Tree ensemble', ''],
+ ['Soft voting: RF + boosting', .8917, null, .7752, 'Tree ensemble', '50k sample'],
+ ['Decision tree, pruned', .8600, .8520, .789, 'Non-linear', ''],
+ ['k-NN, k = 15', .8549, .8518, .743, 'Non-linear', '50k sample'],
+ ['Neural network (MLP)', .8403, null, .7294, 'Non-linear', '50k sample'],
+ ['SVM, RBF kernel', .8159, null, .7015, 'Non-linear', '20k sample'],
+ ['Logistic regression (+ missing flags)', .7706, .7704, .6491, 'Linear', ''],
+ ['Logistic regression (nutrients + claims)', .7603, null, .6311, 'Linear', ''],
+ ['Naive Bayes', .7176, null, .5785, 'Linear', ''],
+ ['Majority-class baseline', .5, null, .5, 'Baseline', '']];
+function drawModels() {
+  const k = $('#metric .on').dataset.k, brand = $('#showBrand').checked && k === 'auc';
+  $('#modelLegend').innerHTML = `<span><i style="background:var(--series-1)"></i>Random split (CV)</span>` + (brand ? `<span><i style="background:var(--series-1);opacity:.45;height:5px"></i>Brand split (thin bar)</span>` : '');
+  const lo = .5, hi = 1, w = v => (100 * (v - lo) / (hi - lo)).toFixed(1);
+  $('#modelBars').innerHTML = MODELS.map(m => { const v = k === 'auc' ? m[1] : m[3];
+    return `<div class="bar-row"><div class="name">${m[0]}${m[5] ? `<span class="tag">${m[5]}</span>` : ''}</div>
+     <div class="track${brand && m[2] ? ' dual' : ''}"><div class="fill" style="width:${w(v)}%"></div>${brand && m[2] ? `<div class="fill ghost" style="width:${w(m[2])}%"></div>` : ''}</div>
+     <div class="val">${fmt(v)}</div></div>`; }).join('');
+  $$('#modelBars .bar-row').forEach((el, i) => bindTip(el, () => { const m = MODELS[i];
+    return `<b>${m[0]}</b><br>${m[4]}${m[5] ? ' · ' + m[5] : ''}<br>ROC AUC ${fmt(m[1])}${m[2] ? `<br>Brand split ${fmt(m[2])} (Δ ${fmt(m[2] - m[1])})` : ''}<br>Balanced acc. ${fmt(m[3])}`; }));
+}
+$('#metric').onclick = e => { const b = e.target.closest('button'); if (!b) return; $$('#metric button').forEach(x => x.classList.toggle('on', x === b)); drawModels(); };
+$('#showBrand').onchange = drawModels; drawModels();
+
+/* figure gallery */
+const CAP = {
+ 'fig01.png': 'Figure 1: UPF rate for the 15 most common claims. "No artificial flavors" 82%, "Organic" 38%.',
+ 'fig02.png': 'Figure 2: UPF share by nutrient decile. Fat and protein rise then fall, so the pattern is non-linear.',
+ 'fig03.png': 'Class balance: 70.1% UPF, 29.9% not UPF.',
+ 'fig04.png': 'Correlation between nutrients (fat ↔ saturated fat, carbs ↔ sugars).',
+ 'fig05.png': 'Logistic regression: top 15 Ridge coefficients.',
+ 'fig06.png': 'Results so far: baseline, linear models, k-NN and Naive Bayes.',
+ 'fig07.png': 'A depth-3 decision tree: sugar first, then sodium; "Organic" appears.',
+ 'fig08.png': 'Full (unpruned) tree feature importances: sodium and sugar lead.',
+ 'fig09.png': 'Cost-complexity pruning path: impurity vs. α (19,338 α values).',
+ 'fig10.png': 'Training vs. cross-validated ROC AUC across α: the bias–variance trade-off.',
+ 'fig11.png': 'Random forest feature importances (100 trees).',
+ 'fig12.png': 'Bayesian vs. random search for boosting: best score so far by iteration.',
+ 'fig13.png': 'ROC AUC of every model (random split).',
+ 'fig14.png': 'ROC curves on the 50k sample: random forest ≈ boosting > k-NN > logistic regression.',
+ 'fig15.png': 'Feature sets: logistic regression vs. gradient boosting (category = leakage test).',
+ 'fig16.png': 'Average cost by cutoff for the random forest: the minimum is near 0.34.',
+ 'fig17.png': 'Random split vs. brand split for every model.',
+ 'fig18.png': 'Test set: ROC and precision–recall curves of the final random forest.',
+ 'fig19.png': 'Test set: confusion matrices at cutoff 0.5 and at the cost-tuned 0.34.',
+ 'fig20.png': 'Permutation importance on held-out data (fairer to 0/1 claims).',
+ 'fig21.png': 'Partial dependence: the model learned rise-then-fall for fat and protein.',
+ 'fig22.png': 'Error rate by product category on the test set.',
+ 'fig23.png': 'Predicted UPF share for ~491k U.S. products with no NOVA group.'};
+let FIGS = [], shown = [], lbI = 0;
+fetch('assets/figures/figures.json').then(r => r.json()).then(f => { FIGS = f; drawGallery('all'); });
+function drawGallery(k) {
+  shown = FIGS.filter(f => k === 'all' || f.section.split('.')[0] === k);
+  $('#gallery').innerHTML = shown.map((f, i) => `<figure class="fig" data-i="${i}" style="margin:0"><img loading="lazy" src="assets/figures/${f.file}" alt="${CAP[f.file] || f.section}"><figcaption><b>§${f.section.split(' ')[0]}</b> ${CAP[f.file] || f.section}</figcaption></figure>`).join('');
+}
+$('#figFilter').onclick = e => { const b = e.target.closest('button'); if (!b) return; $$('#figFilter button').forEach(x => x.classList.toggle('on', x === b)); drawGallery(b.dataset.k); };
+const openLb = i => { lbI = (i + shown.length) % shown.length; const f = shown[lbI]; $('#lbImg').src = 'assets/figures/' + f.file; $('#lbCap').textContent = `§${f.section} · ${CAP[f.file] || ''}`; $('#lb').classList.add('show'); };
+$('#gallery').onclick = e => { const f = e.target.closest('.fig'); if (f) openLb(+f.dataset.i); };
+$('#lb').onclick = e => { if (e.target.id === 'lbPrev') openLb(lbI - 1); else if (e.target.id === 'lbNext') openLb(lbI + 1); else $('#lb').classList.remove('show'); };
+addEventListener('keydown', e => { if (!$('#lb').classList.contains('show')) return; if (e.key === 'Escape') $('#lb').classList.remove('show'); if (e.key === 'ArrowRight') openLb(lbI + 1); if (e.key === 'ArrowLeft') openLb(lbI - 1); });
+
+/* in-browser model */
+const FEATS = [['energy-kcal_100g','Energy','kcal',0,900],['fat_100g','Fat','g',0,100],['saturated-fat_100g','Saturated fat','g',0,100],['carbohydrates_100g','Carbohydrates','g',0,100],['sugars_100g','Sugars','g',0,100],['fiber_100g','Fiber','g',0,50],['proteins_100g','Protein','g',0,100],['sodium_mg_100g','Sodium','mg',0,5000]];
+const CLM = [['claim_organic','Organic'],['claim_gluten_free','Gluten-free'],['claim_non_gmo','Non-GMO'],['claim_vegan','Vegan'],['claim_vegetarian','Vegetarian'],['claim_kosher','Kosher'],['claim_no_artificial','No artificial flavors/colors'],['claim_no_preserv','No preservatives'],['claim_no_added_sugar','No added sugar']];
+const PRESETS = { // typical per-100 g label values (illustrative)
+ 'Cola soda': [42,0,0,10.6,10.6,0,0,4,[]],
+ 'Chocolate chip cookies': [488,24,12,65,35,2,5,350,[]],
+ 'Frozen pepperoni pizza': [266,12,5,30,4,2,11,600,[]],
+ 'Organic rolled oats': [379,6.5,1.1,67.7,1,10,13.2,6,['claim_organic','claim_non_gmo']],
+ 'Extra virgin olive oil': [884,100,14,0,0,0,0,0,[]],
+ 'Fruit snacks "no artificial flavors"': [333,0,0,80,47,0,0,70,['claim_no_artificial','claim_gluten_free']]};
+let MODEL = null;
+$('#inputs').innerHTML = FEATS.map(f => `<div class="inp"><label><span>${f[1]} (${f[2]})</span><input type="number" step="any" min="${f[3]}" max="${f[4]}" data-f="${f[0]}"></label><input type="range" min="${f[3]}" max="${f[4]}" step="${f[4] > 1000 ? 10 : .5}" data-r="${f[0]}"></div>`).join('');
+$('#claimChips').innerHTML = '<span class="small muted" style="align-self:center">Claims on the package:</span>' + CLM.map(c => `<span class="chip" data-c="${c[0]}">${c[1]}</span>`).join('');
+$('#presets').innerHTML = '<span class="small muted" style="align-self:center">Presets:</span>' + Object.keys(PRESETS).map(p => `<button class="iconbtn" data-p="${p}">${p}</button>`).join('');
+function setPreset(name) { const v = PRESETS[name];
+  FEATS.forEach((f, i) => { $(`[data-f="${f[0]}"]`).value = v[i]; $(`[data-r="${f[0]}"]`).value = v[i]; });
+  $$('.chip').forEach(c => c.classList.toggle('on', v[8].includes(c.dataset.c))); predict(); }
+$('#presets').onclick = e => { const b = e.target.closest('button'); if (b) setPreset(b.dataset.p); };
+$('#inputs').addEventListener('input', e => { const t = e.target;
+  if (t.dataset.r) $(`[data-f="${t.dataset.r}"]`).value = t.value; if (t.dataset.f) $(`[data-r="${t.dataset.f}"]`).value = t.value; predict(); });
+$('#claimChips').onclick = e => { const c = e.target.closest('.chip'); if (c) { c.classList.toggle('on'); predict(); } };
+$('#cutIn').oninput = () => { $('#cutLbl').textContent = $('#cutIn').value + '%'; predict(); };
+function treeProb(t, x) { let n = 0; while (t.l[n] !== -1) n = x[t.f[n]] <= t.t[n] ? t.l[n] : t.r[n]; return t.p[n]; }
+function predict() {
+  if (!MODEL) return;
+  const x = MODEL.features.map(f => {
+    const inp = $(`[data-f="${f}"]`); if (inp) { const v = inp.value === '' ? NaN : +inp.value; return isNaN(v) ? MODEL.medians[f] : v; }
+    if (f === 'has_any_label') return $$('.chip.on').length ? 1 : 0;
+    return $(`.chip[data-c="${f}"]`).classList.contains('on') ? 1 : 0; });
+  const p = MODEL.trees.reduce((s, t) => s + treeProb(t, x), 0) / MODEL.trees.length;
+  const cut = $('#cutIn').value / 100;
+  $('#gTxt').textContent = Math.round(p * 100) + '%';
+  $('#gArc').setAttribute('stroke-dasharray', `${(p * 100).toFixed(1)} 100`);
+  const a = Math.PI * (1 - cut), cx = 100 + 80 * Math.cos(a), cy = 100 - 80 * Math.sin(a);
+  const ix = 100 + 62 * Math.cos(a), iy = 100 - 62 * Math.sin(a), ox = 100 + 98 * Math.cos(a), oy = 100 - 98 * Math.sin(a);
+  Object.entries({ x1: ix, y1: iy, x2: ox, y2: oy }).forEach(([k, v]) => $('#gCut').setAttribute(k, v.toFixed(1)));
+  const upf = p >= cut;
+  $('#verdict').textContent = upf ? '⚠ Likely ultra-processed' : '✓ Likely not ultra-processed';
+  $('#verdict').className = 'verdict ' + (upf ? 'upf' : 'ok');
+  $('#vnote').textContent = upf ? 'Check the ingredient list before you trust the front of the pack.' : 'The label looks like a less-processed food, but the model can be wrong, especially in mixed aisles.';
+}
+fetch('assets/model.json').then(r => r.json()).then(m => { MODEL = m; $('#webAuc').textContent = m.test_auc.toFixed(3); setPreset('Cola soda'); drawCut(); });
+
+/* cutoff explorer */
+function drawCut() {
+  const row = MODEL.curve[+$('#cIn').value], [t, tp, fp, fn, tn] = row, n = tp + fp + fn + tn;
+  $('#cLbl').textContent = t.toFixed(2);
+  $('#kRec').textContent = pct(tp / (tp + fn)); $('#kFpr').textContent = pct(fp / (fp + tn));
+  const cost = (3 * fn + fp) / n; $('#kCost').textContent = cost.toFixed(3);
+  const best = MODEL.curve.reduce((b, r) => { const c = (3 * r[3] + r[2]) / n; return c < b[1] ? [r[0], c] : b; }, [0, 9]);
+  $('#cBest').innerHTML = `Lowest cost for this model: cutoff <b>${best[0].toFixed(2)}</b> (cost ${best[1].toFixed(3)}). The notebook's full forest chose <b>0.34</b>.`;
+  $('#cm').innerHTML = `<div></div><div class="h">Model says: not UPF</div><div class="h">Model says: UPF</div>
+    <div class="rh">Actually not UPF</div><div class="c good"><b>${tn.toLocaleString()}</b>cleared</div><div class="c bad"><b>${fp.toLocaleString()}</b>false alarms (cost 1)</div>
+    <div class="rh">Actually UPF</div><div class="c bad"><b>${fn.toLocaleString()}</b>missed (cost 3)</div><div class="c good"><b>${tp.toLocaleString()}</b>caught</div>`;
+}
+$('#cIn').oninput = () => MODEL && drawCut();
+</script>
+</body>
+</html>
